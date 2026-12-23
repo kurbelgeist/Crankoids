@@ -771,6 +771,8 @@ end
 
 function playdate.update()
     gfx.clear(gfx.kColorBlack)
+    -- a turn made on the title must not spin the ship at the start
+    if gameState ~= "playing" then playdate.getCrankChange() end
     
     if gameState == "start" then
         if playdate.buttonJustPressed(playdate.kButtonA) then
