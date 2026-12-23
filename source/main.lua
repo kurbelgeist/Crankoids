@@ -18,6 +18,26 @@ local lives = 3
 local highScore = 0
 local newHighScore = false
 local gameState = "start"
+local gameOverFrames = 0      -- A is thrust too: game over ignores it for a moment
+local wave = 1
+local waveCardFrames = 0
+local WAVE_CARD_FRAMES = 70
+
+-- One synth per sound, so a shot never cuts off a blast.
+local sfx = {}
+do
+    local function voice(wave_type, decay, volume)
+        local s = snd.synth.new(wave_type)
+        s:setADSR(0, decay, 0, 0.05)
+        s:setVolume(volume)
+        return s
+    end
+    sfx.shot = voice(snd.kWaveSquare, 0.07, 0.18)
+    sfx.blast = voice(snd.kWaveNoise, 0.25, 0.5)
+    sfx.thrust = voice(snd.kWaveNoise, 0.08, 0.15)
+    sfx.death = voice(snd.kWaveSawtooth, 0.6, 0.45)
+    sfx.wave = voice(snd.kWaveTriangle, 0.25, 0.45)
+end
 
 local titleFont = nil
 local gameFont = nil
@@ -96,6 +116,8 @@ end
 
 function Ship:applyThrust()
     self.thrust = true
+    self.thrustFrames = (self.thrustFrames or 0) + 1
+    if self.thrustFrames % 5 == 1 then sfx.thrust:playNote(110, 1, 0.08) end
     local radians = math.rad(self.angle)
     self.velocity.x = self.velocity.x + math.sin(radians) * self.thrustPower
     self.velocity.y = self.velocity.y - math.cos(radians) * self.thrustPower
@@ -134,6 +156,7 @@ function Ship:shoot()
         -math.cos(radians) * 8
     )
     table.insert(bullets, bullet)
+    sfx.shot:playNote(880, 1, 0.07)
 end
 
 function Ship:draw()
@@ -388,6 +411,8 @@ function resetGame()
     score = 0
     lives = STARTING_LIVES
     newHighScore = false
+    wave = 1
+    waveCardFrames = WAVE_CARD_FRAMES
     spawnAsteroids(INITIAL_ASTEROID_COUNT)
 end
 
@@ -648,8 +673,17 @@ end
 function drawGameUI()
     gfx.setImageDrawMode(gfx.kDrawModeFillWhite)
     gfx.setFont(gameFont)
-    gfx.drawText("Score: " .. score, 10, 10)
-    gfx.drawText("Lives: " .. lives, 10, 30)
+    -- a black plate keeps the numbers readable when a rock drifts under them
+    local scoreText, livesText = "Score: " .. score, "Lives: " .. lives
+    gfx.setColor(gfx.kColorBlack)
+    gfx.fillRect(6, 8, gfx.getTextSize(scoreText) + 8, 20)
+    gfx.fillRect(6, 28, gfx.getTextSize(livesText) + 8, 20)
+    gfx.drawText(scoreText, 10, 10)
+    gfx.drawText(livesText, 10, 30)
+    if waveCardFrames > 0 then
+        waveCardFrames = waveCardFrames - 1
+        drawCenteredText("Wave " .. wave, 60)
+    end
 end
 
 function updateGame()
@@ -669,7 +703,12 @@ function updateGame()
     checkShipAsteroidCollisions()
     
     if #asteroids == 0 then
-        spawnAsteroids(4 + math.floor(score / 1000))
+        -- One large rock is worth 1700 points in all. Counting rocks by score
+        -- fed on itself (4, 10, 27, 73...), so the wave sets the number.
+        wave = wave + 1
+        waveCardFrames = WAVE_CARD_FRAMES
+        sfx.wave:playNote(523, 1, 0.25)
+        spawnAsteroids(math.min(INITIAL_ASTEROID_COUNT + wave - 1, 10))
     end
 end
 
@@ -683,6 +722,7 @@ function checkBulletAsteroidCollisions()
                 end
                 
                 score = score + (4 - asteroids[j].size) * 100
+                sfx.blast:playNote(520 - asteroids[j].size * 130, 1, 0.25)
                 
                 table.remove(asteroids, j)
                 table.remove(bullets, i)
@@ -697,11 +737,13 @@ function checkShipAsteroidCollisions()
     for _, asteroid in ipairs(asteroids) do
         if checkCollision(ship, asteroid) then
             lives = lives - 1
+            sfx.death:playNote(98, 1, 0.6)
             if lives <= 0 then
                 saveHighScoreIfNeeded()
                 titleBlinkTimer = 0
                 titleBlinkVisible = true
                 initializeShipFragments()
+                gameOverFrames = 0
                 gameState = "gameOver"
             else
                 ship = Ship()
@@ -742,7 +784,8 @@ function playdate.update()
         drawGame()
         
     elseif gameState == "gameOver" then
-        if playdate.buttonJustPressed(playdate.kButtonA) then
+        gameOverFrames = gameOverFrames + 1
+        if gameOverFrames > 40 and playdate.buttonJustPressed(playdate.kButtonA) then
             titleBlinkTimer = 0
             titleBlinkVisible = true
             gameState = "start"
