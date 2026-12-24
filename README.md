@@ -17,3 +17,7 @@ Needs the [Playdate SDK](https://play.date/dev/).
 pdc source Crankoids.pdx
 open Crankoids.pdx
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).
