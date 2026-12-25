@@ -180,6 +180,16 @@ function Ship:drawShipBody()
         {0, -8}, {-6, 8}, {0, 4}, {6, 8}, {0, -8}
     }
     
+    -- a solid ship: the hairline outline was lost among the rocks
+    local radians = math.rad(self.angle)
+    local cosA = math.cos(radians)
+    local sinA = math.sin(radians)
+    local flat = {}
+    for i = 1, #points - 1 do
+        flat[#flat + 1] = points[i][1] * cosA - points[i][2] * sinA + self.x
+        flat[#flat + 1] = points[i][1] * sinA + points[i][2] * cosA + self.y
+    end
+    gfx.fillPolygon(table.unpack(flat))
     self:drawRotatedLines(points)
 end
 
@@ -214,13 +224,22 @@ local RADIUS_MULTIPLIER = 8
 -- Each split makes the fragments this much faster (size 3 = 1x, 2 = 1.25x, 1 = 1.5x)
 local FRAGMENT_SPEEDUP = 0.25
 local SHAPE_VARIATION = 0.4
+-- The rock count stops at ten in wave 7; from wave 8 the rocks get 5% faster a
+-- wave instead, up to half as fast again (wave 17).
+local WAVE_SPEEDUP_FROM = 7
+local WAVE_SPEEDUP = 0.05
+local WAVE_SPEEDUP_MAX = 0.5
+
+function rockSpeedScale(w)
+    return 1 + math.min(WAVE_SPEEDUP_MAX, math.max(0, w - WAVE_SPEEDUP_FROM) * WAVE_SPEEDUP)
+end
 
 function Asteroid:init(x, y, size)
     Asteroid.super.init(self)
     self.x = x
     self.y = y
     self.size = size or 3
-    local speedRange = ASTEROID_SPEED_RANGE * (1 + (3 - self.size) * FRAGMENT_SPEEDUP)
+    local speedRange = ASTEROID_SPEED_RANGE * (1 + (3 - self.size) * FRAGMENT_SPEEDUP) * rockSpeedScale(wave)
     self.velocity = {
         x = (math.random() - 0.5) * speedRange,
         y = (math.random() - 0.5) * speedRange
